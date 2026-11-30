@@ -286,3 +286,61 @@ export const ServerPaginated = (): object => ({
 		<p class="server-requests">Requests: {{ requests.join(', ') }}</p>
 	`,
 });
+
+const DESCENDING_PREFIX = '-';
+const SORTABLE_PERSON_KEYS: ReadonlyArray<keyof Person> = [
+	'firstName',
+	'lastName',
+	'email',
+	'age',
+	'status',
+];
+
+export const ServerSorted = (): object => ({
+	components: { DataTable },
+	setup() {
+		const sorting = ref<Array<{ id: string; desc: boolean }>>([]);
+		const rows = ref<Person[]>(sampleData);
+		const requests = ref<string[]>([]);
+		const fetchSorted = (): void => {
+			const {
+				value: [sort],
+			} = sorting;
+			requests.value.push(
+				sort === undefined
+					? '(default order)'
+					: `_sort=${sort.desc ? DESCENDING_PREFIX : ''}${sort.id}`,
+			);
+			setTimeout(() => {
+				if (sort === undefined) {
+					rows.value = sampleData;
+					return;
+				}
+				const sortKey = SORTABLE_PERSON_KEYS.find((key) => key === sort.id);
+				if (sortKey === undefined) return;
+				const sorted = [...sampleData].sort((a, b) =>
+					String(a[sortKey]).localeCompare(String(b[sortKey]), undefined, {
+						numeric: true,
+					}),
+				);
+				rows.value = sort.desc ? sorted.reverse() : sorted;
+			}, FAKE_SERVER_DELAY_MS);
+		};
+		watch(sorting, fetchSorted);
+		return {
+			sorting,
+			rows,
+			requests,
+			columns: basicColumns,
+		};
+	},
+	template: `
+		<DataTable
+			v-model:sorting="sorting"
+			:data="rows"
+			:columns="columns"
+			:manualSorting="true"
+		/>
+		<p class="server-requests">Requests: {{ requests.join(', ') }}</p>
+	`,
+});

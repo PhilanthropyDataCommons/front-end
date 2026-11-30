@@ -46,19 +46,32 @@ export function useBulkUploads(
 export function usePermissionGrants(
 	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
 	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
+	sort?: MaybeRefOrGetter<string | undefined>,
+	filters: MaybeRefOrGetter<Record<string, string>> = {},
 ): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
-	const params = new URLSearchParams({
-		_page: toValue(page).toString(),
-		_count: toValue(count).toString(),
-	});
+	const buildParams = (): URLSearchParams => {
+		const built = new URLSearchParams({
+			...toValue(filters),
+			_page: toValue(page).toString(),
+			_count: toValue(count).toString(),
+		});
+		const sortValue = toValue(sort);
+		if (sortValue !== undefined) built.set('_sort', sortValue);
+		return built;
+	};
+	const params = buildParams();
 	const api = usePdcApi<PermissionGrantBundle>('/permissionGrants', params, {
 		ignoreSupersededResponses: true,
 	});
 	watch(
-		() => [toValue(page), toValue(count)] as const,
-		async ([newPage, newCount]) => {
-			params.set('_page', newPage.toString());
-			params.set('_count', newCount.toString());
+		() => buildParams().toString(),
+		async () => {
+			Array.from(params.keys()).forEach((key) => {
+				params.delete(key);
+			});
+			buildParams().forEach((value, key) => {
+				params.set(key, value);
+			});
 			await api.fetchData();
 		},
 	);
