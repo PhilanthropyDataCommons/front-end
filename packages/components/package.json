@@ -22,14 +22,14 @@
 		"@heroicons/vue": "^2.2.0",
 		"@pdc/sdk": "^0.43.1",
 		"@tanstack/vue-table": "^9.3.1",
-		"@vitejs/plugin-vue": "^6.0.10",
-		"@vue/compiler-sfc": "^3.5.40",
+		"@vitejs/plugin-vue": "^6.0.11",
+		"@vue/compiler-sfc": "^3.5.46",
 		"dayjs": "^1.11.21",
 		"jsonpath-plus": "^10.4.0",
 		"pino": "^10.3.1",
 		"qs": "^6.17.1",
-		"vue": "^3.5.44",
-		"vue-router": "^5.4.0",
+		"vue": "^3.5.46",
+		"vue-router": "^5.5.1",
 		"web-vitals": "^6.2.3"
 	}
 }
