@@ -366,3 +366,22 @@ export const buildPermissionGrantPayload = (
 	// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Dynamic contextKey prevents structural typing; guards above enforce the shape at runtime.
 	return payload as unknown as WritablePermissionGrantPayload;
 };
+
+export const PERMISSION_GRANT_SORT_FIELDS: ReadonlySet<string> = new Set([
+	'id',
+	'createdAt',
+	'granteeType',
+	'contextEntityType',
+	'createdByUserName',
+]);
+
+const DESCENDING_SORT_PREFIX = '-';
+
+export const toPermissionGrantSortParam = (
+	sorting: ReadonlyArray<{ id: string; desc: boolean }>,
+): string | undefined => {
+	const [sort] = sorting;
+	if (sort === undefined || !PERMISSION_GRANT_SORT_FIELDS.has(sort.id))
+		return undefined;
+	return sort.desc ? `${DESCENDING_SORT_PREFIX}${sort.id}` : sort.id;
+};

@@ -9,10 +9,11 @@ import {
 	EditIconLink,
 	ErrorMessage,
 	createColumnHelper,
+	type SortingState,
 } from '@pdc/components';
 import { RouterLink } from 'vue-router';
 import { PlusIcon } from '@heroicons/vue/24/outline';
-import { ref, computed, h, nextTick, watch } from 'vue';
+import { ref, shallowRef, computed, h, nextTick, watch } from 'vue';
 import {
 	usePermissionGrants,
 	useChangemakers,
@@ -27,6 +28,7 @@ import {
 	humanLabel,
 	isEntityLabelPending,
 	resolveEntityLabel,
+	toPermissionGrantSortParam,
 	type ContextEntityType,
 	type PermissionGrantRow,
 } from '../../permissionsHelpers';
@@ -45,13 +47,16 @@ const FIRST_PAGE = 1;
 
 const page = ref(FIRST_PAGE);
 const pageSize = ref(DEFAULT_PERMISSIONS_PAGE_SIZE);
+const sorting = shallowRef<SortingState>([]);
 
 const {
 	data: permissionGrants,
 	isLoading: permissionGrantsLoading,
 	error: permissionGrantsError,
 	fetchData: fetchPermissionGrants,
-} = usePermissionGrants(page, pageSize);
+} = usePermissionGrants(page, pageSize, () =>
+	toPermissionGrantSortParam(sorting.value),
+);
 const { data: changemakers, isLoading: changemakersLoading } =
 	useChangemakers();
 const { data: funders, isLoading: fundersLoading } = useFunders();
@@ -66,11 +71,13 @@ const { data: sources, isLoading: sourcesLoading } = useSources();
 const loadedPermissionGrants = ref<typeof permissionGrants.value>(null);
 const loadedPage = ref(FIRST_PAGE);
 const loadedPageSize = ref(DEFAULT_PERMISSIONS_PAGE_SIZE);
+const loadedSorting = shallowRef<SortingState>([]);
 const pageLoadFailed = ref(false);
 watch(permissionGrants, (bundle) => {
 	if (bundle === null) return;
 	const { value: requestedPage } = page;
 	const { value: requestedPageSize } = pageSize;
+	const { value: requestedSorting } = sorting;
 	const lastPage = Math.max(
 		Math.ceil(bundle.total / requestedPageSize),
 		FIRST_PAGE,
@@ -82,6 +89,7 @@ watch(permissionGrants, (bundle) => {
 	loadedPermissionGrants.value = bundle;
 	loadedPage.value = requestedPage;
 	loadedPageSize.value = requestedPageSize;
+	loadedSorting.value = requestedSorting;
 });
 watch(permissionGrantsError, (error) => {
 	if (error === null || loadedPermissionGrants.value === null) return;
@@ -94,21 +102,32 @@ const retryFailedRequest = async (): Promise<void> => {
 interface PageRequest {
 	page?: number;
 	pageSize?: number;
+	sorting?: SortingState;
 }
 let pendingPageRequest: PageRequest | null = null;
+const isAlreadyRequested = (request: Required<PageRequest>): boolean =>
+	request.page === page.value &&
+	request.pageSize === pageSize.value &&
+	toPermissionGrantSortParam(request.sorting) ===
+		toPermissionGrantSortParam(sorting.value);
 const sendPendingPageRequest = async (): Promise<void> => {
 	if (pendingPageRequest === null) return;
-	const {
-		page: requestedPage = loadedPage.value,
-		pageSize: requestedPageSize = loadedPageSize.value,
-	} = pendingPageRequest;
+	const request = {
+		page: loadedPage.value,
+		pageSize: loadedPageSize.value,
+		sorting: sorting.value,
+		...pendingPageRequest,
+	};
 	pendingPageRequest = null;
-	if (requestedPage === page.value && requestedPageSize === pageSize.value) {
+	if (isAlreadyRequested(request)) {
 		if (pageLoadFailed.value) await retryFailedRequest();
 		return;
 	}
-	page.value = requestedPage;
-	pageSize.value = requestedPageSize;
+	({
+		page: page.value,
+		pageSize: pageSize.value,
+		sorting: sorting.value,
+	} = request);
 };
 const queuePageRequest = (change: PageRequest): void => {
 	const isFirstChange = pendingPageRequest === null;
@@ -123,9 +142,19 @@ const requestPage = (requested: number | undefined): void => {
 const requestPageSize = (requested: number | undefined): void => {
 	queuePageRequest({ pageSize: requested ?? DEFAULT_PERMISSIONS_PAGE_SIZE });
 };
-watch([page, pageSize], () => {
+const requestSorting = (requested: SortingState | undefined): void => {
+	queuePageRequest({ page: FIRST_PAGE, sorting: requested ?? [] });
+};
+watch([page, pageSize, sorting], () => {
 	pageLoadFailed.value = false;
 });
+const isLoadingNewResults = computed(
+	() =>
+		permissionGrantsLoading.value &&
+		(page.value !== loadedPage.value ||
+			pageSize.value !== loadedPageSize.value ||
+			sorting.value !== loadedSorting.value),
+);
 
 const permissionGrantsArray = computed<PermissionGrantRow[]>(
 	() => loadedPermissionGrants.value?.entries ?? [],
@@ -164,18 +193,14 @@ const columnHelper = createColumnHelper<PermissionGrantRow>();
 
 const columns = [
 	columnHelper.text('id', 'Id'),
-	columnHelper.display('granteeType', 'Grantee Type', {
+	columnHelper.accessor('granteeType', 'Grantee Type', {
 		cell: (info) => {
-			const {
-				row: {
-					original: { granteeType },
-				},
-			} = info;
+			const granteeType = info.getValue();
 			return typeof granteeType === 'string' ? humanLabel(granteeType) : '';
 		},
 	}),
-	columnHelper.display('contextEntityType', 'Context Entity', {
-		cell: (info) => humanLabel(info.row.original.contextEntityType),
+	columnHelper.accessor('contextEntityType', 'Context Entity', {
+		cell: (info) => humanLabel(info.getValue()),
 	}),
 	columnHelper.display('entityLabel', 'Entity Label', {
 		cell: (info) => {
@@ -195,11 +220,15 @@ const columns = [
 	}),
 	columnHelper.accessor('scope', 'Scope', {
 		cell: (info) => info.getValue().map(humanLabel).join(', '),
+		enableSorting: false,
 	}),
 	columnHelper.accessor('verbs', 'Verbs', {
 		cell: (info) => info.getValue().map(humanLabel).join(', '),
+		enableSorting: false,
 	}),
-	columnHelper.text('createdByUser.keycloakUserName', 'Created By'),
+	columnHelper.text('createdByUser.keycloakUserName', 'Created By', {
+		id: 'createdByUserName',
+	}),
 	columnHelper.icon('edit', '', (row) =>
 		h(EditIconLink, { to: `/permissions/${String(row.id ?? '')}` }),
 	),
@@ -227,37 +256,31 @@ const columns = [
 			>
 				<p>Loading permissions...</p>
 			</div>
-			<template v-else-if="permissionGrantsArray.length > 0">
+			<template v-else>
 				<ErrorMessage
 					v-if="pageLoadFailed"
-					message="That page of permissions couldn't be loaded. Showing the last page that loaded."
+					message="Those permissions couldn't be loaded. Showing the last results that loaded."
 				/>
-				<p
-					v-if="
-						permissionGrantsLoading &&
-						(page !== loadedPage || pageSize !== loadedPageSize)
-					"
-					class="text-gray-500"
-					aria-live="polite"
-				>
-					Loading page {{ page }}…
+				<p v-if="isLoadingNewResults" class="text-gray-500" aria-live="polite">
+					Loading permissions…
 				</p>
 				<DataTable
+					v-if="permissionGrantsArray.length > 0"
 					:page="loadedPage"
+					:sorting="loadedSorting"
 					:data="permissionGrantsArray"
 					:columns="columns"
 					:enable-column-resizing="true"
-					:enable-sorting="false"
+					:manual-sorting="true"
 					:page-size="loadedPageSize"
 					:page-size-options="PERMISSIONS_PAGE_SIZE_OPTIONS"
 					:row-count="loadedPermissionGrants?.total"
 					@update:page="requestPage"
 					@update:page-size="requestPageSize"
+					@update:sorting="requestSorting"
 				/>
+				<p v-else>No permissions found</p>
 			</template>
-			<div v-else>
-				<p>No permissions found</p>
-			</div>
 		</PanelBody>
 	</PanelComponent>
 </template>
