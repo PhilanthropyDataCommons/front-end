@@ -142,6 +142,25 @@ const rowRangeLabel = computed(() => {
 	return `${firstRow.toString()}–${lastRow.toString()} of ${totalRows.toString()}`;
 });
 
+const SORT_DIRECTION_LABELS = {
+	asc: 'ascending',
+	desc: 'descending',
+} as const;
+
+const PRIMARY_SORT_INDEX = 0;
+
+const ariaSortFor = (
+	canSort: boolean,
+	direction: false | 'asc' | 'desc',
+	sortIndex: number,
+): 'ascending' | 'descending' | 'none' | undefined => {
+	if (!canSort) return undefined;
+	if (direction === false) return 'none';
+	return sortIndex === PRIMARY_SORT_INDEX
+		? SORT_DIRECTION_LABELS[direction]
+		: undefined;
+};
+
 const tableClasses = computed(() =>
 	`data-table ${props.truncate ? 'truncate' : ''} ${props.className}`.trim(),
 );
@@ -171,9 +190,18 @@ const tableClasses = computed(() =>
 								'sticky-end':
 									props.enableColumnResizing && !header.column.getCanResize(),
 							}"
+							:aria-sort="
+								ariaSortFor(
+									header.column.getCanSort(),
+									header.column.getIsSorted(),
+									header.column.getSortIndex(),
+								)
+							"
 						>
-							<div
+							<component
+								:is="header.column.getCanSort() ? 'button' : 'div'"
 								v-if="!header.isPlaceholder"
+								:type="header.column.getCanSort() ? 'button' : undefined"
 								:class="{
 									sortable: header.column.getCanSort(),
 								}"
@@ -183,10 +211,14 @@ const tableClasses = computed(() =>
 									:render="header.column.columnDef.header"
 									:props="header.getContext()"
 								/>
-								<span v-if="header.column.getIsSorted()" class="sort-indicator">
+								<span
+									v-if="header.column.getIsSorted()"
+									class="sort-indicator"
+									aria-hidden="true"
+								>
 									{{ header.column.getIsSorted() === 'asc' ? ' ↑' : ' ↓' }}
 								</span>
-							</div>
+							</component>
 							<div
 								v-if="
 									props.enableColumnResizing && header.column.getCanResize()
@@ -407,6 +439,15 @@ const tableClasses = computed(() =>
 
 .data-table tbody tr:hover {
 	background-color: var(--color--gray);
+}
+
+.data-table button.sortable {
+	border: 0;
+	background: none;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
 }
 
 .data-table .sortable {
