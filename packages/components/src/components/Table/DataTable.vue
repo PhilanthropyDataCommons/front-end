@@ -4,6 +4,7 @@ import {
 	type ColumnDef,
 	type PaginationState,
 	type RowData,
+	type SortingState,
 	FlexRender,
 } from '@tanstack/vue-table';
 import { computed } from 'vue';
@@ -17,6 +18,7 @@ export interface DataTableProps<TData extends RowData> {
 	className?: string;
 	truncate?: boolean;
 	enableSorting?: boolean;
+	manualSorting?: boolean;
 	enableFiltering?: boolean;
 	enableColumnResizing?: boolean;
 	pageSizeOptions?: number[];
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<DataTableProps<TData>>(), {
 	className: '',
 	truncate: false,
 	enableSorting: true,
+	manualSorting: false,
 	enableFiltering: false,
 	enableColumnResizing: false,
 	pageSizeOptions: undefined,
@@ -35,6 +38,9 @@ const props = withDefaults(defineProps<DataTableProps<TData>>(), {
 
 const page = defineModel<number>('page');
 const pageSize = defineModel<number>('pageSize');
+const sorting = defineModel<SortingState>('sorting', {
+	default: (): SortingState => [],
+});
 
 const FIRST_PAGE = 1;
 const FIRST_ROW = 1;
@@ -65,10 +71,25 @@ const table = useTable({
 	get rowCount() {
 		return props.rowCount;
 	},
+	get manualSorting() {
+		return props.manualSorting;
+	},
+	get enableMultiSort() {
+		return !props.manualSorting;
+	},
 	state: {
 		get pagination() {
 			return pagination.value;
 		},
+		get sorting() {
+			return sorting.value;
+		},
+	},
+	onSortingChange: (updaterOrValue) => {
+		sorting.value =
+			typeof updaterOrValue === 'function'
+				? updaterOrValue(sorting.value)
+				: updaterOrValue;
 	},
 	onPaginationChange: (updaterOrValue) => {
 		const { pageIndex: nextPageIndex } =
