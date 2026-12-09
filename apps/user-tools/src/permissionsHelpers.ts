@@ -366,3 +366,118 @@ export const buildPermissionGrantPayload = (
 	// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Dynamic contextKey prevents structural typing; guards above enforce the shape at runtime.
 	return payload as unknown as WritablePermissionGrantPayload;
 };
+
+export interface PermissionGrantFilterField {
+	param: string;
+	label: string;
+	options?: LabeledOption[];
+	acceptsMe?: boolean;
+}
+
+export interface PermissionGrantFilter {
+	param: string;
+	value: string;
+}
+
+const SCOPE_OPTIONS: LabeledOption[] = Object.values(
+	PermissionGrantEntityType,
+).map((scope) => ({ label: humanLabel(scope), value: scope }));
+
+export const PERMISSION_GRANT_FILTER_FIELDS: readonly PermissionGrantFilterField[] =
+	[
+		{
+			param: 'granteeType',
+			label: 'Grantee type',
+			options: GRANTEE_TYPE_OPTIONS,
+		},
+		{
+			param: 'contextEntityType',
+			label: 'Context entity',
+			options: CONTEXT_ENTITY_TYPE_OPTIONS,
+		},
+		{ param: 'scope', label: 'Scope', options: SCOPE_OPTIONS },
+		{ param: 'verb', label: 'Verb', options: PERMISSION_VERB_OPTIONS },
+		{ param: 'granteeUser', label: 'Grantee user ID', acceptsMe: true },
+		{ param: 'granteeOrganization', label: 'Grantee group ID' },
+		{ param: 'createdBy', label: 'Created by user ID', acceptsMe: true },
+	];
+
+const CURRENT_USER_FILTER_VALUE = 'me';
+
+const UUID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+export const findPermissionGrantFilterField = (
+	param: string,
+): PermissionGrantFilterField | undefined =>
+	PERMISSION_GRANT_FILTER_FIELDS.find((field) => field.param === param);
+
+export const isValidPermissionGrantFilterValue = (
+	field: PermissionGrantFilterField,
+	value: string,
+): boolean => {
+	if (field.options !== undefined)
+		return field.options.some((option) => option.value === value);
+	if (field.acceptsMe === true && value === CURRENT_USER_FILTER_VALUE)
+		return true;
+	return UUID_PATTERN.test(value);
+};
+
+export const isSamePermissionGrantFilters = (
+	first: readonly PermissionGrantFilter[],
+	second: readonly PermissionGrantFilter[],
+): boolean =>
+	first.length === second.length &&
+	first.every((filter) =>
+		second.some(
+			(other) => other.param === filter.param && other.value === filter.value,
+		),
+	);
+
+export const withoutPermissionGrantFilter = (
+	filters: readonly PermissionGrantFilter[],
+	param: string,
+): PermissionGrantFilter[] =>
+	filters.filter((filter) => filter.param !== param);
+
+export const withPermissionGrantFilter = (
+	filters: readonly PermissionGrantFilter[],
+	added: PermissionGrantFilter,
+): PermissionGrantFilter[] => [
+	...withoutPermissionGrantFilter(filters, added.param),
+	added,
+];
+
+export const toPermissionGrantFilterParams = (
+	filters: readonly PermissionGrantFilter[],
+): Record<string, string> =>
+	Object.fromEntries(filters.map((filter) => [filter.param, filter.value]));
+
+export const describePermissionGrantFilter = (
+	filter: PermissionGrantFilter,
+): string => {
+	const field = findPermissionGrantFilterField(filter.param);
+	const valueLabel =
+		field?.options?.find((option) => option.value === filter.value)?.label ??
+		filter.value;
+	return `${field?.label ?? filter.param}: ${valueLabel}`;
+};
+
+export const PERMISSION_GRANT_SORT_FIELDS: ReadonlySet<string> = new Set([
+	'id',
+	'createdAt',
+	'granteeType',
+	'contextEntityType',
+	'createdByUserName',
+]);
+
+const DESCENDING_SORT_PREFIX = '-';
+
+export const toPermissionGrantSortParam = (
+	sorting: ReadonlyArray<{ id: string; desc: boolean }>,
+): string | undefined => {
+	const [sort] = sorting;
+	if (sort === undefined || !PERMISSION_GRANT_SORT_FIELDS.has(sort.id))
+		return undefined;
+	return sort.desc ? `${DESCENDING_SORT_PREFIX}${sort.id}` : sort.id;
+};
