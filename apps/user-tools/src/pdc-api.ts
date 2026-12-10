@@ -1,7 +1,20 @@
 import { usePdcApi, usePdcCallbackApi, throwIfNotOk } from '@pdc/utilities';
 import { useKeycloak } from '@dsb-norge/vue-keycloak-js';
-import { toValue, watch, type MaybeRefOrGetter } from 'vue';
+import {
+	onMounted,
+	ref,
+	toValue,
+	watch,
+	type MaybeRefOrGetter,
+	type Ref,
+} from 'vue';
 import type {
+	ApplicationForm,
+	BaseField,
+	Changemaker,
+	DataProvider,
+	Funder,
+	Proposal,
 	BulkUploadTaskBundle,
 	Source,
 	ModelFile,
@@ -28,39 +41,70 @@ export type FileUploadResponse = ModelFile & {
 };
 
 const DEFAULT_ENTITY_PAGE = 1;
-const { MAX_SAFE_INTEGER: DEFAULT_ENTITY_COUNT } = Number;
+const MAX_PAGE_SIZE = 1000;
+const DEFAULT_ENTITY_COUNT = MAX_PAGE_SIZE;
 
-export function useBulkUploads(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
-	return usePdcApi<BulkUploadTaskBundle>(
-		'/tasks/bulkUploads',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+interface EntityBundle<TEntry> {
+	entries: TEntry[];
+	total: number;
 }
 
-export function usePermissionGrants(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-	sort?: MaybeRefOrGetter<string | undefined>,
-	filters: MaybeRefOrGetter<Record<string, string>> = {},
-): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
-	const buildParams = (): URLSearchParams => {
-		const built = new URLSearchParams({
-			...toValue(filters),
-			_page: toValue(page).toString(),
-			_count: toValue(count).toString(),
+const FIRST_PAGE_COUNT = 1;
+
+const pageNumbersAfterFirst = (total: number): number[] =>
+	Array.from(
+		{ length: Math.ceil(total / MAX_PAGE_SIZE) },
+		(_, index) => DEFAULT_ENTITY_PAGE + index,
+	).slice(FIRST_PAGE_COUNT);
+
+function useAllPdcEntries<TEntry>(
+	path: string,
+): ReturnType<typeof usePdcApi<EntityBundle<TEntry>>> {
+	const data: Ref<EntityBundle<TEntry> | null> = ref(null);
+	const isLoading = ref(true);
+	const error: Ref<unknown> = ref(null);
+
+	const fetchPage = async (page: number): Promise<EntityBundle<TEntry>> => {
+		const params = new URLSearchParams({
+			_page: page.toString(),
+			_count: MAX_PAGE_SIZE.toString(),
 		});
-		const sortValue = toValue(sort);
-		if (sortValue !== undefined) built.set('_sort', sortValue);
-		return built;
+		return await usePdcCallbackApi<EntityBundle<TEntry>>(
+			`${path}?${params.toString()}`,
+		)({ method: 'GET' });
 	};
+
+	const fetchData = async (): Promise<void> => {
+		data.value = null;
+		error.value = null;
+		isLoading.value = true;
+		try {
+			const firstPage = await fetchPage(DEFAULT_ENTITY_PAGE);
+			const laterPages = await Promise.all(
+				pageNumbersAfterFirst(firstPage.total).map(fetchPage),
+			);
+			data.value = {
+				entries: [firstPage, ...laterPages].flatMap(({ entries }) => entries),
+				total: firstPage.total,
+			};
+		} catch (err) {
+			error.value = err;
+		} finally {
+			isLoading.value = false;
+		}
+	};
+
+	onMounted(fetchData);
+
+	return { data, fetchData, isLoading, error };
+}
+
+function useReactivePdcApi<T>(
+	path: string,
+	buildParams: () => URLSearchParams,
+): ReturnType<typeof usePdcApi<T>> {
 	const params = buildParams();
-	const api = usePdcApi<PermissionGrantBundle>('/permissionGrants', params, {
+	const api = usePdcApi<T>(path, params, {
 		ignoreSupersededResponses: true,
 	});
 	watch(
@@ -76,6 +120,38 @@ export function usePermissionGrants(
 		},
 	);
 	return api;
+}
+
+export function useBulkUploads(
+	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
+	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
+): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
+	return useReactivePdcApi<BulkUploadTaskBundle>(
+		'/tasks/bulkUploads',
+		() =>
+			new URLSearchParams({
+				_page: toValue(page).toString(),
+				_count: toValue(count).toString(),
+			}),
+	);
+}
+
+export function usePermissionGrants(
+	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
+	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
+	sort?: MaybeRefOrGetter<string | undefined>,
+	filters: MaybeRefOrGetter<Record<string, string>> = {},
+): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
+	return useReactivePdcApi<PermissionGrantBundle>('/permissionGrants', () => {
+		const built = new URLSearchParams({
+			...toValue(filters),
+			_page: toValue(page).toString(),
+			_count: toValue(count).toString(),
+		});
+		const sortValue = toValue(sort);
+		if (sortValue !== undefined) built.set('_sort', sortValue);
+		return built;
+	});
 }
 
 export const useCreatePermissionGrantCallback = () => {
@@ -180,43 +256,16 @@ export const useRegisterBulkUploadCallback = () => {
 		});
 };
 
-export function useSources(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<SourceBundle>> {
-	return usePdcApi<SourceBundle>(
-		'/sources',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useSources(): ReturnType<typeof usePdcApi<SourceBundle>> {
+	return useAllPdcEntries<Source>('/sources');
 }
 
-export function useFunders(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<FunderBundle>> {
-	return usePdcApi<FunderBundle>(
-		'/funders',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useFunders(): ReturnType<typeof usePdcApi<FunderBundle>> {
+	return useAllPdcEntries<Funder>('/funders');
 }
 
-export function useBaseFields(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BaseFieldBundle>> {
-	return usePdcApi<BaseFieldBundle>(
-		'/baseFields',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useBaseFields(): ReturnType<typeof usePdcApi<BaseFieldBundle>> {
+	return useAllPdcEntries<BaseField>('/baseFields');
 }
 
 const REVOKE_URL_TIMEOUT = 100;
@@ -245,30 +294,16 @@ export async function downloadApplicationFormCsv(id: number): Promise<void> {
 	}, REVOKE_URL_TIMEOUT);
 }
 
-export function useApplicationForms(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<ApplicationFormBundle>> {
-	return usePdcApi<ApplicationFormBundle>(
-		'/applicationForms',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useApplicationForms(): ReturnType<
+	typeof usePdcApi<ApplicationFormBundle>
+> {
+	return useAllPdcEntries<ApplicationForm>('/applicationForms');
 }
 
-export function useOpportunities(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<OpportunityBundle>> {
-	return usePdcApi<OpportunityBundle>(
-		'/opportunities',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useOpportunities(): ReturnType<
+	typeof usePdcApi<OpportunityBundle>
+> {
+	return useAllPdcEntries<Opportunity>('/opportunities');
 }
 
 export async function useOpportunity(id: number): Promise<Opportunity> {
@@ -276,41 +311,18 @@ export async function useOpportunity(id: number): Promise<Opportunity> {
 	return await fetchOne({ method: 'GET' });
 }
 
-export function useChangemakers(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<ChangemakerBundle>> {
-	return usePdcApi<ChangemakerBundle>(
-		'/changemakers',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useChangemakers(): ReturnType<
+	typeof usePdcApi<ChangemakerBundle>
+> {
+	return useAllPdcEntries<Changemaker>('/changemakers');
 }
 
-export function useDataProviders(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<DataProviderBundle>> {
-	return usePdcApi<DataProviderBundle>(
-		'/dataProviders',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useDataProviders(): ReturnType<
+	typeof usePdcApi<DataProviderBundle>
+> {
+	return useAllPdcEntries<DataProvider>('/dataProviders');
 }
 
-export function useProposals(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<ProposalBundle>> {
-	return usePdcApi<ProposalBundle>(
-		'/proposals',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useProposals(): ReturnType<typeof usePdcApi<ProposalBundle>> {
+	return useAllPdcEntries<Proposal>('/proposals');
 }
