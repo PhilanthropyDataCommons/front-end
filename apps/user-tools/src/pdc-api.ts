@@ -28,7 +28,8 @@ export type FileUploadResponse = ModelFile & {
 };
 
 const DEFAULT_ENTITY_PAGE = 1;
-const { MAX_SAFE_INTEGER: DEFAULT_ENTITY_COUNT } = Number;
+const MAX_PAGE_SIZE = 1000;
+const DEFAULT_ENTITY_COUNT = MAX_PAGE_SIZE;
 
 export function useBulkUploads(
 	page: number = DEFAULT_ENTITY_PAGE,
