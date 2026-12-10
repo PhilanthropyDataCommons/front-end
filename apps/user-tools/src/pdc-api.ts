@@ -31,37 +31,12 @@ const DEFAULT_ENTITY_PAGE = 1;
 const MAX_PAGE_SIZE = 1000;
 const DEFAULT_ENTITY_COUNT = MAX_PAGE_SIZE;
 
-export function useBulkUploads(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
-	return usePdcApi<BulkUploadTaskBundle>(
-		'/tasks/bulkUploads',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
-}
-
-export function usePermissionGrants(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-	sort?: MaybeRefOrGetter<string | undefined>,
-	filters: MaybeRefOrGetter<Record<string, string>> = {},
-): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
-	const buildParams = (): URLSearchParams => {
-		const built = new URLSearchParams({
-			...toValue(filters),
-			_page: toValue(page).toString(),
-			_count: toValue(count).toString(),
-		});
-		const sortValue = toValue(sort);
-		if (sortValue !== undefined) built.set('_sort', sortValue);
-		return built;
-	};
+function useReactivePdcApi<T>(
+	path: string,
+	buildParams: () => URLSearchParams,
+): ReturnType<typeof usePdcApi<T>> {
 	const params = buildParams();
-	const api = usePdcApi<PermissionGrantBundle>('/permissionGrants', params, {
+	const api = usePdcApi<T>(path, params, {
 		ignoreSupersededResponses: true,
 	});
 	watch(
@@ -77,6 +52,38 @@ export function usePermissionGrants(
 		},
 	);
 	return api;
+}
+
+export function useBulkUploads(
+	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
+	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
+): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
+	return useReactivePdcApi<BulkUploadTaskBundle>(
+		'/tasks/bulkUploads',
+		() =>
+			new URLSearchParams({
+				_page: toValue(page).toString(),
+				_count: toValue(count).toString(),
+			}),
+	);
+}
+
+export function usePermissionGrants(
+	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
+	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
+	sort?: MaybeRefOrGetter<string | undefined>,
+	filters: MaybeRefOrGetter<Record<string, string>> = {},
+): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
+	return useReactivePdcApi<PermissionGrantBundle>('/permissionGrants', () => {
+		const built = new URLSearchParams({
+			...toValue(filters),
+			_page: toValue(page).toString(),
+			_count: toValue(count).toString(),
+		});
+		const sortValue = toValue(sort);
+		if (sortValue !== undefined) built.set('_sort', sortValue);
+		return built;
+	});
 }
 
 export const useCreatePermissionGrantCallback = () => {
