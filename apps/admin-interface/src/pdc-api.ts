@@ -1,20 +1,30 @@
-import { usePdcApi, usePdcCallbackApi } from '@pdc/utilities';
+import {
+	type usePdcApi,
+	usePdcCallbackApi,
+	useAllPdcEntries,
+	useReactivePdcApi,
+} from '@pdc/utilities';
+import { toValue, type MaybeRefOrGetter } from 'vue';
 import type { BaseField, BaseFieldBundle, WritableBaseField } from '@pdc/sdk';
 
-const DEFAULT_ENTITY_PAGE = 1;
-const DEFAULT_ENTITY_COUNT = 1000;
-
 export function useBaseFields(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
+	page: MaybeRefOrGetter<number>,
+	count: MaybeRefOrGetter<number>,
 ): ReturnType<typeof usePdcApi<BaseFieldBundle>> {
-	return usePdcApi<BaseFieldBundle>(
+	return useReactivePdcApi<BaseFieldBundle>(
 		'/baseFields',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
+		() =>
+			new URLSearchParams({
+				_page: toValue(page).toString(),
+				_count: toValue(count).toString(),
+			}),
 	);
+}
+
+export function useAllBaseFields(): ReturnType<
+	typeof usePdcApi<BaseFieldBundle>
+> {
+	return useAllPdcEntries<BaseField>('/baseFields');
 }
 
 export const usePutBaseFieldsCallback = (shortCode: string) => {
