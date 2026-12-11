@@ -11,23 +11,35 @@ import {
 } from '@pdc/components';
 import { RouterLink } from 'vue-router';
 import { PlusIcon } from '@heroicons/vue/24/outline';
-import { onMounted, ref, computed, h } from 'vue';
+import { ref, computed, h, watch } from 'vue';
 import { useBaseFields } from '../pdc-api';
-import { getLogger, dateCompare } from '@pdc/utilities';
-import type { BaseField } from '@pdc/sdk';
+import type { BaseField, BaseFieldBundle } from '@pdc/sdk';
 
-const logger = getLogger('<BaseFieldsView>');
+const SMALL_PAGE_SIZE = 10;
+const DEFAULT_BASE_FIELDS_PAGE_SIZE = 25;
+const LARGE_PAGE_SIZE = 50;
+const LARGEST_PAGE_SIZE = 100;
+const BASE_FIELDS_PAGE_SIZE_OPTIONS = [
+	SMALL_PAGE_SIZE,
+	DEFAULT_BASE_FIELDS_PAGE_SIZE,
+	LARGE_PAGE_SIZE,
+	LARGEST_PAGE_SIZE,
+];
+const FIRST_PAGE = 1;
 
-const { data: baseFields, fetchData: fetchBaseFields } = useBaseFields();
-const isLoading = ref(true);
-const caughtError = ref(false);
+const page = ref(FIRST_PAGE);
+const pageSize = ref(DEFAULT_BASE_FIELDS_PAGE_SIZE);
 
-const baseFieldsArray = computed(() => {
-	if (baseFields.value === null) return [];
-	return [...baseFields.value.entries].sort((a, b) =>
-		dateCompare(a.createdAt, b.createdAt),
-	);
+const { data: baseFields, isLoading, error } = useBaseFields(page, pageSize);
+
+const loadedBaseFields = ref<BaseFieldBundle | null>(null);
+watch(baseFields, (bundle) => {
+	if (bundle !== null) {
+		loadedBaseFields.value = bundle;
+	}
 });
+
+const baseFieldsArray = computed(() => loadedBaseFields.value?.entries ?? []);
 
 const columnHelper = createColumnHelper<BaseField>();
 
@@ -44,17 +56,6 @@ const columns = [
 		h(EditIconLink, { to: `/basefields/${row.shortCode}` }, 'Edit'),
 	),
 ];
-
-onMounted(async () => {
-	try {
-		await fetchBaseFields();
-	} catch (error: unknown) {
-		logger.error({ error }, 'Failed to load basefields');
-		caughtError.value = true;
-	} finally {
-		isLoading.value = false;
-	}
-});
 </script>
 
 <template>
@@ -69,25 +70,30 @@ onMounted(async () => {
 			</PanelHeaderActionsWrapper>
 		</PanelHeader>
 		<PanelBody>
-			<div v-if="caughtError">
+			<div v-if="error !== null">
 				<p>Error loading base fields</p>
 			</div>
 			<div
-				v-if="isLoading && !caughtError"
+				v-else-if="loadedBaseFields === null && isLoading"
 				class="text-center py-8 text-gray-500"
 			>
 				<p>Loading base fields...</p>
 			</div>
 
 			<DataTable
-				v-else-if="baseFieldsArray.length > 0 && !caughtError"
+				v-else-if="baseFieldsArray.length > 0"
+				v-model:page="page"
+				v-model:page-size="pageSize"
 				:data="baseFieldsArray"
 				:columns="columns"
 				:truncate="true"
 				:enable-column-resizing="true"
+				:enable-sorting="false"
+				:page-size-options="BASE_FIELDS_PAGE_SIZE_OPTIONS"
+				:row-count="loadedBaseFields?.total"
 			/>
 
-			<div v-else-if="!caughtError">
+			<div v-else>
 				<p>No base fields found</p>
 			</div>
 		</PanelBody>
