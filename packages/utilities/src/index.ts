@@ -4,9 +4,7 @@ export {
 	usePdcApi,
 	usePdcCallbackApi,
 	useAllPdcEntries,
-	useReactivePdcApi,
 	throwIfNotOk,
-	MAX_PAGE_SIZE,
 } from './api-hooks';
 export {
 	usePagedPdcApi,

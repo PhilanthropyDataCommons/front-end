@@ -109,7 +109,7 @@ export function usePdcCallbackApi<T>(
 	};
 }
 
-export const MAX_PAGE_SIZE = 1000;
+const MAX_PAGE_SIZE = 1000;
 export const FIRST_PAGE = 1;
 const FIRST_PAGE_COUNT = 1;
 

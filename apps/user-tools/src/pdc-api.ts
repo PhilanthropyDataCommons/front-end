@@ -2,15 +2,12 @@ import {
 	usePdcApi,
 	usePdcCallbackApi,
 	useAllPdcEntries,
-	useReactivePdcApi,
 	usePagedPdcApi,
 	usePagedPdcApiWithCriteria,
 	throwIfNotOk,
-	MAX_PAGE_SIZE,
 	type PagedPdcApi,
 } from '@pdc/utilities';
 import { useKeycloak } from '@dsb-norge/vue-keycloak-js';
-import { toValue, type MaybeRefOrGetter } from 'vue';
 import type {
 	ApplicationForm,
 	BaseField,
@@ -48,21 +45,10 @@ export type FileUploadResponse = ModelFile & {
 	presignedPost: PresignedPost;
 };
 
-const DEFAULT_ENTITY_PAGE = 1;
-const DEFAULT_ENTITY_COUNT = MAX_PAGE_SIZE;
-
-export function useBulkUploads(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
-	return useReactivePdcApi<BulkUploadTaskBundle>(
-		'/tasks/bulkUploads',
-		() =>
-			new URLSearchParams({
-				_page: toValue(page).toString(),
-				_count: toValue(count).toString(),
-			}),
-	);
+export function useBulkUploads(): ReturnType<
+	typeof usePdcApi<BulkUploadTaskBundle>
+> {
+	return useAllPdcEntries<BulkUploadTask>('/tasks/bulkUploads');
 }
 
 export function usePagedBulkUploads(): PagedPdcApi<BulkUploadTask> {
