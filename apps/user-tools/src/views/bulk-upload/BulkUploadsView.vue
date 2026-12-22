@@ -5,43 +5,19 @@ import {
 	PanelHeader,
 	PanelHeaderAction,
 	PanelHeaderActionsWrapper,
-	DataTable,
+	PagedDataTable,
 	EditIconLink,
 	createColumnHelper,
 } from '@pdc/components';
 import BulkUploadStatus from '../../components/bulk-upload/BulkUploadStatus.vue';
 import { RouterLink } from 'vue-router';
 import { PlusIcon } from '@heroicons/vue/24/outline';
-import { ref, computed, h, watch } from 'vue';
-import { useBulkUploads } from '../../pdc-api';
+import { h } from 'vue';
+import { usePagedBulkUploads } from '../../pdc-api';
 import { localizeDateTime } from '@pdc/utilities';
-import type { BulkUploadTask, BulkUploadTaskBundle } from '@pdc/sdk';
+import type { BulkUploadTask } from '@pdc/sdk';
 
-const SMALL_PAGE_SIZE = 10;
-const DEFAULT_BULK_UPLOADS_PAGE_SIZE = 25;
-const LARGE_PAGE_SIZE = 50;
-const LARGEST_PAGE_SIZE = 100;
-const BULK_UPLOADS_PAGE_SIZE_OPTIONS = [
-	SMALL_PAGE_SIZE,
-	DEFAULT_BULK_UPLOADS_PAGE_SIZE,
-	LARGE_PAGE_SIZE,
-	LARGEST_PAGE_SIZE,
-];
-const FIRST_PAGE = 1;
-
-const page = ref(FIRST_PAGE);
-const pageSize = ref(DEFAULT_BULK_UPLOADS_PAGE_SIZE);
-
-const { data: bulkUploads, isLoading, error } = useBulkUploads(page, pageSize);
-
-const loadedBulkUploads = ref<BulkUploadTaskBundle | null>(null);
-watch(bulkUploads, (bundle) => {
-	if (bundle !== null) {
-		loadedBulkUploads.value = bundle;
-	}
-});
-
-const bulkUploadsArray = computed(() => loadedBulkUploads.value?.entries ?? []);
+const bulkUploads = usePagedBulkUploads();
 
 const applicationFormLabel = ({
 	applicationForm,
@@ -97,31 +73,11 @@ const columns = [
 			</PanelHeaderActionsWrapper>
 		</PanelHeader>
 		<PanelBody>
-			<div v-if="error !== null">
-				<p>Error loading bulk uploads</p>
-			</div>
-			<div
-				v-else-if="loadedBulkUploads === null && isLoading"
-				class="text-center py-8 text-gray-500"
-			>
-				<p>Loading bulk uploads...</p>
-			</div>
-
-			<DataTable
-				v-else-if="bulkUploadsArray.length > 0"
-				v-model:page="page"
-				v-model:page-size="pageSize"
-				:data="bulkUploadsArray"
+			<PagedDataTable
+				:source="bulkUploads"
 				:columns="columns"
-				:enable-column-resizing="true"
-				:enable-sorting="false"
-				:page-size-options="BULK_UPLOADS_PAGE_SIZE_OPTIONS"
-				:row-count="loadedBulkUploads?.total"
+				entity-name="bulk uploads"
 			/>
-
-			<div v-else>
-				<p>No bulk uploads found</p>
-			</div>
 		</PanelBody>
 	</PanelComponent>
 </template>

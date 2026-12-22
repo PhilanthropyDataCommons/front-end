@@ -3,8 +3,10 @@ import {
 	usePdcCallbackApi,
 	useAllPdcEntries,
 	useReactivePdcApi,
+	usePagedPdcApi,
 	throwIfNotOk,
 	MAX_PAGE_SIZE,
+	type PagedPdcApi,
 } from '@pdc/utilities';
 import { useKeycloak } from '@dsb-norge/vue-keycloak-js';
 import { toValue, type MaybeRefOrGetter } from 'vue';
@@ -55,6 +57,10 @@ export function useBulkUploads(
 				_count: toValue(count).toString(),
 			}),
 	);
+}
+
+export function usePagedBulkUploads(): PagedPdcApi<BulkUploadTask> {
+	return usePagedPdcApi<BulkUploadTask>('/tasks/bulkUploads');
 }
 
 export function usePermissionGrants(
