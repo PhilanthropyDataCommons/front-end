@@ -8,6 +8,8 @@ import {
 
 export const DEFAULT_PAGE_SIZE = 25;
 
+type NoCriteria = Record<string, never>;
+
 interface PagedQuery<TCriteria> {
 	page: number;
 	pageSize: number;
@@ -38,11 +40,11 @@ export interface PagedResults<TEntry> {
 
 export interface PagedPdcApi<
 	TEntry,
-	TCriteria = null,
+	TCriteria extends object = NoCriteria,
 > extends PagedResults<TEntry> {
 	readonly criteria: TCriteria;
 	readonly requested: PagedQuery<TCriteria>;
-	requestCriteria: (requested: TCriteria) => void;
+	requestCriteria: (change: Partial<TCriteria>) => void;
 }
 
 const toComparableParams = (params: Record<string, string>): string =>
@@ -52,7 +54,7 @@ const toComparableParams = (params: Record<string, string>): string =>
 		),
 	);
 
-export function usePagedPdcApiWithCriteria<TEntry, TCriteria>(
+export function usePagedPdcApiWithCriteria<TEntry, TCriteria extends object>(
 	path: string,
 	{
 		criteria: initialCriteria,
@@ -161,8 +163,14 @@ export function usePagedPdcApiWithCriteria<TEntry, TCriteria>(
 		queueChange({ pageSize: requested ?? defaultPageSize });
 	};
 
-	const requestCriteria = (requested: TCriteria): void => {
-		queueChange({ page: FIRST_PAGE, criteria: requested });
+	const requestCriteria = (change: Partial<TCriteria>): void => {
+		queueChange({
+			page: FIRST_PAGE,
+			criteria: {
+				...(pendingChange?.criteria ?? criteriaState.requested),
+				...change,
+			},
+		});
 	};
 
 	return {
@@ -216,8 +224,8 @@ export function usePagedPdcApiWithCriteria<TEntry, TCriteria>(
 }
 
 export function usePagedPdcApi<TEntry>(path: string): PagedPdcApi<TEntry> {
-	return usePagedPdcApiWithCriteria<TEntry, null>(path, {
-		criteria: null,
+	return usePagedPdcApiWithCriteria<TEntry, NoCriteria>(path, {
+		criteria: {},
 		toParams: () => ({}),
 	});
 }

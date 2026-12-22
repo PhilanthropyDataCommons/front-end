@@ -4,6 +4,7 @@ import {
 	PermissionGrantVerb,
 } from '@pdc/sdk';
 import type { PermissionGrant } from '@pdc/sdk';
+import type { SortingState } from '@pdc/components';
 
 export type PermissionGrantRow = Omit<
 	PermissionGrant,
@@ -463,7 +464,7 @@ export const PERMISSION_GRANT_SORT_FIELDS: ReadonlySet<string> = new Set([
 const DESCENDING_SORT_PREFIX = '-';
 
 export const toPermissionGrantSortParam = (
-	sorting: ReadonlyArray<{ id: string; desc: boolean }>,
+	sorting: Readonly<SortingState>,
 ): string | undefined => {
 	const [sort] = sorting;
 	if (sort === undefined || !PERMISSION_GRANT_SORT_FIELDS.has(sort.id))
@@ -472,7 +473,7 @@ export const toPermissionGrantSortParam = (
 };
 
 export interface PermissionGrantCriteria {
-	sorting: Array<{ id: string; desc: boolean }>;
+	sorting: SortingState;
 	filters: PermissionGrantFilter[];
 }
 

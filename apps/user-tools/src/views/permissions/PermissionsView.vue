@@ -8,7 +8,6 @@ import {
 	PagedDataTable,
 	EditIconLink,
 	createColumnHelper,
-	type SortingState,
 } from '@pdc/components';
 import { RouterLink } from 'vue-router';
 import { PlusIcon } from '@heroicons/vue/24/outline';
@@ -29,7 +28,6 @@ import {
 	isEntityLabelPending,
 	resolveEntityLabel,
 	type ContextEntityType,
-	type PermissionGrantFilter,
 	type PermissionGrantRow,
 } from '../../permissionsHelpers';
 
@@ -44,20 +42,6 @@ const { data: opportunities, isLoading: opportunitiesLoading } =
 const { data: applicationForms, isLoading: applicationFormsLoading } =
 	useApplicationForms();
 const { data: sources, isLoading: sourcesLoading } = useSources();
-
-const requestSorting = (sorting: SortingState): void => {
-	permissionGrants.requestCriteria({
-		...permissionGrants.requested.criteria,
-		sorting,
-	});
-};
-
-const requestFilters = (filters: PermissionGrantFilter[]): void => {
-	permissionGrants.requestCriteria({
-		...permissionGrants.requested.criteria,
-		filters,
-	});
-};
 
 const hasLoadedFilters = computed(() =>
 	permissionGrants.criteria.filters.some(Boolean),
@@ -153,14 +137,18 @@ const columns = [
 			<PermissionGrantFilterBar
 				:filters="permissionGrants.requested.criteria.filters"
 				:results-filtered="hasLoadedFilters"
-				@update:filters="requestFilters"
+				@update:filters="
+					(filters) => permissionGrants.requestCriteria({ filters })
+				"
 			/>
 			<PagedDataTable
 				:source="permissionGrants"
 				:columns="columns"
 				:sorting="permissionGrants.criteria.sorting"
 				entity-name="permissions"
-				@update:sorting="requestSorting"
+				@update:sorting="
+					(sorting) => permissionGrants.requestCriteria({ sorting })
+				"
 			>
 				<template v-if="hasLoadedFilters" #empty>
 					No permissions match these filters
