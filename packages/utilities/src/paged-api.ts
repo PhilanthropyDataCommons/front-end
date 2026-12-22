@@ -1,4 +1,4 @@
-import { nextTick, ref, shallowRef, watch } from 'vue';
+import { nextTick, ref, shallowReactive, shallowRef, watch } from 'vue';
 import { useReactivePdcApi } from './api-hooks';
 
 const FIRST_PAGE = 1;
@@ -9,32 +9,59 @@ interface PagedBundle<TEntry> {
 	total: number;
 }
 
-interface PageRequest {
+interface PagedQuery<TCriteria> {
+	page: number;
+	pageSize: number;
+	criteria: TCriteria;
+}
+
+export interface PagedPdcApiOptions<TCriteria> {
+	criteria: TCriteria;
+	toParams: (criteria: TCriteria) => Record<string, string>;
 	page?: number;
 	pageSize?: number;
 }
 
-export interface PagedPdcApi<TEntry> {
+export interface PagedPdcApi<TEntry, TCriteria = null> {
 	readonly entries: TEntry[];
 	readonly total: number | undefined;
 	readonly page: number;
 	readonly pageSize: number;
+	readonly criteria: TCriteria;
+	readonly requested: PagedQuery<TCriteria>;
 	readonly hasLoaded: boolean;
 	readonly isLoading: boolean;
-	readonly isLoadingNewPage: boolean;
+	readonly isLoadingNewResults: boolean;
 	readonly hasError: boolean;
 	readonly pageLoadFailed: boolean;
 	requestPage: (requested: number | undefined) => void;
 	requestPageSize: (requested: number | undefined) => void;
+	requestCriteria: (requested: TCriteria) => void;
 	retry: () => Promise<void>;
 }
 
-export function usePagedPdcApi<TEntry>(
+const toComparableParams = (params: Record<string, string>): string =>
+	JSON.stringify(
+		Object.entries(params).sort(([first], [second]) =>
+			first.localeCompare(second),
+		),
+	);
+
+export function usePagedPdcApiWithCriteria<TEntry, TCriteria>(
 	path: string,
-	defaultPageSize: number = DEFAULT_PAGE_SIZE,
-): PagedPdcApi<TEntry> {
-	const requestedPage = ref(FIRST_PAGE);
+	{
+		criteria: initialCriteria,
+		toParams,
+		page: initialPage = FIRST_PAGE,
+		pageSize: defaultPageSize = DEFAULT_PAGE_SIZE,
+	}: PagedPdcApiOptions<TCriteria>,
+): PagedPdcApi<TEntry, TCriteria> {
+	const requestedPage = ref(initialPage);
 	const requestedPageSize = ref(defaultPageSize);
+	const criteriaState = shallowReactive({
+		requested: initialCriteria,
+		loaded: initialCriteria,
+	});
 
 	const { data, isLoading, error, fetchData } = useReactivePdcApi<
 		PagedBundle<TEntry>
@@ -42,13 +69,14 @@ export function usePagedPdcApi<TEntry>(
 		path,
 		() =>
 			new URLSearchParams({
+				...toParams(criteriaState.requested),
 				_page: requestedPage.value.toString(),
 				_count: requestedPageSize.value.toString(),
 			}),
 	);
 
 	const loadedBundle = shallowRef<PagedBundle<TEntry> | null>(null);
-	const loadedPage = ref(FIRST_PAGE);
+	const loadedPage = ref(initialPage);
 	const loadedPageSize = ref(defaultPageSize);
 	const pageLoadFailed = ref(false);
 
@@ -56,6 +84,7 @@ export function usePagedPdcApi<TEntry>(
 		if (bundle === null) return;
 		const { value: page } = requestedPage;
 		const { value: pageSize } = requestedPageSize;
+		const { requested: criteria } = criteriaState;
 		const lastPage = Math.max(Math.ceil(bundle.total / pageSize), FIRST_PAGE);
 		if (page > lastPage) {
 			requestedPage.value = lastPage;
@@ -64,6 +93,7 @@ export function usePagedPdcApi<TEntry>(
 		loadedBundle.value = bundle;
 		loadedPage.value = page;
 		loadedPageSize.value = pageSize;
+		criteriaState.loaded = criteria;
 	});
 
 	watch(error, (failure) => {
@@ -71,51 +101,64 @@ export function usePagedPdcApi<TEntry>(
 		pageLoadFailed.value = true;
 	});
 
-	watch([requestedPage, requestedPageSize], () => {
-		pageLoadFailed.value = false;
-	});
+	watch(
+		[requestedPage, requestedPageSize, () => criteriaState.requested],
+		() => {
+			pageLoadFailed.value = false;
+		},
+	);
 
 	const retry = async (): Promise<void> => {
 		pageLoadFailed.value = false;
 		await fetchData();
 	};
 
-	let pendingRequest: PageRequest | null = null;
+	let pendingChange: Partial<PagedQuery<TCriteria>> | null = null;
 
-	const isAlreadyRequested = (request: Required<PageRequest>): boolean =>
-		request.page === requestedPage.value &&
-		request.pageSize === requestedPageSize.value;
+	const isAlreadyRequested = (query: PagedQuery<TCriteria>): boolean =>
+		query.page === requestedPage.value &&
+		query.pageSize === requestedPageSize.value &&
+		toComparableParams(toParams(query.criteria)) ===
+			toComparableParams(toParams(criteriaState.requested));
 
-	const sendPendingRequest = async (): Promise<void> => {
-		if (pendingRequest === null) return;
-		const request = {
+	const sendPendingChange = async (): Promise<void> => {
+		if (pendingChange === null) return;
+		const query = {
 			page: loadedPage.value,
 			pageSize: loadedPageSize.value,
-			...pendingRequest,
+			criteria: criteriaState.requested,
+			...pendingChange,
 		};
-		pendingRequest = null;
-		if (isAlreadyRequested(request)) {
+		pendingChange = null;
+		if (isAlreadyRequested(query)) {
 			if (pageLoadFailed.value || error.value !== null) await retry();
 			return;
 		}
-		({ page: requestedPage.value, pageSize: requestedPageSize.value } =
-			request);
+		({
+			page: requestedPage.value,
+			pageSize: requestedPageSize.value,
+			criteria: criteriaState.requested,
+		} = query);
 	};
 
-	const queueRequest = (change: PageRequest): void => {
-		const isFirstChange = pendingRequest === null;
-		pendingRequest = { ...pendingRequest, ...change };
+	const queueChange = (change: Partial<PagedQuery<TCriteria>>): void => {
+		const isFirstChange = pendingChange === null;
+		pendingChange = { ...pendingChange, ...change };
 		if (isFirstChange) {
-			void nextTick().then(sendPendingRequest);
+			void nextTick().then(sendPendingChange);
 		}
 	};
 
 	const requestPage = (requested: number | undefined): void => {
-		queueRequest({ page: requested ?? FIRST_PAGE });
+		queueChange({ page: requested ?? FIRST_PAGE });
 	};
 
 	const requestPageSize = (requested: number | undefined): void => {
-		queueRequest({ pageSize: requested ?? defaultPageSize });
+		queueChange({ pageSize: requested ?? defaultPageSize });
+	};
+
+	const requestCriteria = (requested: TCriteria): void => {
+		queueChange({ page: FIRST_PAGE, criteria: requested });
 	};
 
 	return {
@@ -131,17 +174,28 @@ export function usePagedPdcApi<TEntry>(
 		get pageSize() {
 			return loadedPageSize.value;
 		},
+		get criteria() {
+			return criteriaState.loaded;
+		},
+		get requested() {
+			return {
+				page: requestedPage.value,
+				pageSize: requestedPageSize.value,
+				criteria: criteriaState.requested,
+			};
+		},
 		get hasLoaded() {
 			return loadedBundle.value !== null;
 		},
 		get isLoading() {
 			return isLoading.value;
 		},
-		get isLoadingNewPage() {
+		get isLoadingNewResults() {
 			return (
 				isLoading.value &&
 				(requestedPage.value !== loadedPage.value ||
-					requestedPageSize.value !== loadedPageSize.value)
+					requestedPageSize.value !== loadedPageSize.value ||
+					criteriaState.requested !== criteriaState.loaded)
 			);
 		},
 		get hasError() {
@@ -152,6 +206,14 @@ export function usePagedPdcApi<TEntry>(
 		},
 		requestPage,
 		requestPageSize,
+		requestCriteria,
 		retry,
 	};
+}
+
+export function usePagedPdcApi<TEntry>(path: string): PagedPdcApi<TEntry> {
+	return usePagedPdcApiWithCriteria<TEntry, null>(path, {
+		criteria: null,
+		toParams: () => ({}),
+	});
 }

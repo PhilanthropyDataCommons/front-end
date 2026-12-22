@@ -4,6 +4,7 @@ import {
 	useAllPdcEntries,
 	useReactivePdcApi,
 	usePagedPdcApi,
+	usePagedPdcApiWithCriteria,
 	throwIfNotOk,
 	MAX_PAGE_SIZE,
 	type PagedPdcApi,
@@ -31,12 +32,17 @@ import type {
 	OpportunityBundle,
 	Opportunity,
 	PermissionGrant,
-	PermissionGrantBundle,
 	ChangemakerBundle,
 	DataProviderBundle,
 	ProposalBundle,
 } from '@pdc/sdk';
-import type { WritablePermissionGrantPayload } from './permissionsHelpers';
+import {
+	NO_PERMISSION_GRANT_CRITERIA,
+	toPermissionGrantCriteriaParams,
+	type PermissionGrantCriteria,
+	type PermissionGrantRow,
+	type WritablePermissionGrantPayload,
+} from './permissionsHelpers';
 
 export type FileUploadResponse = ModelFile & {
 	presignedPost: PresignedPost;
@@ -63,21 +69,16 @@ export function usePagedBulkUploads(): PagedPdcApi<BulkUploadTask> {
 	return usePagedPdcApi<BulkUploadTask>('/tasks/bulkUploads');
 }
 
-export function usePermissionGrants(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-	sort?: MaybeRefOrGetter<string | undefined>,
-	filters: MaybeRefOrGetter<Record<string, string>> = {},
-): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
-	return useReactivePdcApi<PermissionGrantBundle>('/permissionGrants', () => {
-		const built = new URLSearchParams({
-			...toValue(filters),
-			_page: toValue(page).toString(),
-			_count: toValue(count).toString(),
-		});
-		const sortValue = toValue(sort);
-		if (sortValue !== undefined) built.set('_sort', sortValue);
-		return built;
+export function usePagedPermissionGrants(): PagedPdcApi<
+	PermissionGrantRow,
+	PermissionGrantCriteria
+> {
+	return usePagedPdcApiWithCriteria<
+		PermissionGrantRow,
+		PermissionGrantCriteria
+	>('/permissionGrants', {
+		criteria: NO_PERMISSION_GRANT_CRITERIA,
+		toParams: toPermissionGrantCriteriaParams,
 	});
 }
 

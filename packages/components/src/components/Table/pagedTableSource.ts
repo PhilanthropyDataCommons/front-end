@@ -5,7 +5,7 @@ export interface PagedTableSource<TData> {
 	readonly pageSize: number;
 	readonly hasLoaded: boolean;
 	readonly isLoading: boolean;
-	readonly isLoadingNewPage: boolean;
+	readonly isLoadingNewResults: boolean;
 	readonly hasError: boolean;
 	readonly pageLoadFailed: boolean;
 	requestPage: (requested: number | undefined) => void;

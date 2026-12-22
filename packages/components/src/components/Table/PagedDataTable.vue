@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TData extends RowData">
-import type { ColumnDef, RowData } from '@tanstack/vue-table';
+import type { ColumnDef, RowData, SortingState } from '@tanstack/vue-table';
 import CustomButton from '../CustomButton.vue';
 import ErrorMessage from '../ErrorMessage.vue';
 import DataTable from './DataTable.vue';
@@ -24,9 +24,16 @@ const props = withDefaults(
 		columns: Array<ColumnDef<DataTableFeatures, TData, any>>;
 		entityName: string;
 		truncate?: boolean;
+		sorting?: SortingState;
 	}>(),
-	{ truncate: false },
+	{ truncate: false, sorting: undefined },
 );
+
+const emit = defineEmits<{
+	'update:sorting': [sorting: SortingState];
+}>();
+
+const NO_SORTING: SortingState = [];
 </script>
 
 <template>
@@ -51,7 +58,7 @@ const props = withDefaults(
 			<CustomButton @click="props.source.retry">Try again</CustomButton>
 		</div>
 		<p
-			v-if="props.source.isLoadingNewPage"
+			v-if="props.source.isLoadingNewResults"
 			class="paged-data-table-status paged-data-table-loading"
 			aria-live="polite"
 		>
@@ -65,14 +72,17 @@ const props = withDefaults(
 			:columns="props.columns"
 			:truncate="props.truncate"
 			:enable-column-resizing="true"
-			:enable-sorting="false"
+			:enable-sorting="props.sorting !== undefined"
+			:manual-sorting="true"
+			:sorting="props.sorting ?? NO_SORTING"
 			:page-size-options="PAGE_SIZE_OPTIONS"
 			:row-count="props.source.total"
 			@update:page="props.source.requestPage"
 			@update:page-size="props.source.requestPageSize"
+			@update:sorting="emit('update:sorting', $event ?? NO_SORTING)"
 		/>
 		<p v-else class="paged-data-table-status">
-			No {{ props.entityName }} found
+			<slot name="empty">No {{ props.entityName }} found</slot>
 		</p>
 	</template>
 </template>

@@ -8,7 +8,11 @@ export {
 	throwIfNotOk,
 	MAX_PAGE_SIZE,
 } from './api-hooks';
-export { usePagedPdcApi, type PagedPdcApi } from './paged-api';
+export {
+	usePagedPdcApi,
+	usePagedPdcApiWithCriteria,
+	type PagedPdcApi,
+} from './paged-api';
 export { localizeDateTime, relativizeDateTime } from './utils/datetime';
 export { dateCompare } from './utils/dateCompare';
 export { getKeycloakOptions } from './keycloak';
