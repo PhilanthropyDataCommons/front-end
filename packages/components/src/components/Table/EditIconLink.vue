@@ -26,6 +26,12 @@ const props = defineProps<EditIconLink>();
 	padding-left: 50px;
 }
 
+.pencil-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
 .icon-link:visited,
 .pencil-icon:visited {
 	color: inherit;

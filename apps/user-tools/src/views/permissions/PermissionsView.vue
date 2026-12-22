@@ -157,11 +157,3 @@ const columns = [
 		</PanelBody>
 	</PanelComponent>
 </template>
-
-<style scoped>
-:deep(.pencil-icon) {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-</style>
