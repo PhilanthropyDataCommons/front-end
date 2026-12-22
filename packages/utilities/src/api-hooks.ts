@@ -110,13 +110,21 @@ export function usePdcCallbackApi<T>(
 }
 
 export const MAX_PAGE_SIZE = 1000;
-const FIRST_PAGE = 1;
+export const FIRST_PAGE = 1;
 const FIRST_PAGE_COUNT = 1;
 
-interface EntityBundle<TEntry> {
+export interface EntityBundle<TEntry> {
 	entries: TEntry[];
 	total: number;
 }
+
+export const toPageParams = (
+	page: number,
+	pageSize: number,
+): Record<string, string> => ({
+	_page: page.toString(),
+	_count: pageSize.toString(),
+});
 
 const pageNumbersAfterFirst = (total: number): number[] =>
 	Array.from(
@@ -132,10 +140,7 @@ export function useAllPdcEntries<TEntry>(
 	const error: Ref<unknown> = ref(null);
 
 	const fetchPage = async (page: number): Promise<EntityBundle<TEntry>> => {
-		const params = new URLSearchParams({
-			_page: page.toString(),
-			_count: MAX_PAGE_SIZE.toString(),
-		});
+		const params = new URLSearchParams(toPageParams(page, MAX_PAGE_SIZE));
 		return await usePdcCallbackApi<EntityBundle<TEntry>>(
 			`${path}?${params.toString()}`,
 		)({ method: 'GET' });

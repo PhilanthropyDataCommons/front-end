@@ -1,25 +1,24 @@
 <script setup lang="ts" generic="TData extends RowData">
 import type { ColumnDef, RowData, SortingState } from '@tanstack/vue-table';
+import { DEFAULT_PAGE_SIZE, type PagedResults } from '@pdc/utilities';
 import CustomButton from '../CustomButton.vue';
 import ErrorMessage from '../ErrorMessage.vue';
 import DataTable from './DataTable.vue';
 import type { DataTableFeatures } from './features';
-import type { PagedTableSource } from './pagedTableSource';
 
 const SMALL_PAGE_SIZE = 10;
-const MEDIUM_PAGE_SIZE = 25;
 const LARGE_PAGE_SIZE = 50;
 const LARGEST_PAGE_SIZE = 100;
 const PAGE_SIZE_OPTIONS = [
 	SMALL_PAGE_SIZE,
-	MEDIUM_PAGE_SIZE,
+	DEFAULT_PAGE_SIZE,
 	LARGE_PAGE_SIZE,
 	LARGEST_PAGE_SIZE,
 ];
 
 const props = withDefaults(
 	defineProps<{
-		source: PagedTableSource<TData>;
+		source: PagedResults<TData>;
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- needed for generic column definitions
 		columns: Array<ColumnDef<DataTableFeatures, TData, any>>;
 		entityName: string;

@@ -1,13 +1,12 @@
 import { nextTick, ref, shallowReactive, shallowRef, watch } from 'vue';
-import { useReactivePdcApi } from './api-hooks';
+import {
+	FIRST_PAGE,
+	toPageParams,
+	useReactivePdcApi,
+	type EntityBundle,
+} from './api-hooks';
 
-const FIRST_PAGE = 1;
-const DEFAULT_PAGE_SIZE = 25;
-
-interface PagedBundle<TEntry> {
-	entries: TEntry[];
-	total: number;
-}
+export const DEFAULT_PAGE_SIZE = 25;
 
 interface PagedQuery<TCriteria> {
 	page: number;
@@ -22,13 +21,11 @@ export interface PagedPdcApiOptions<TCriteria> {
 	pageSize?: number;
 }
 
-export interface PagedPdcApi<TEntry, TCriteria = null> {
+export interface PagedResults<TEntry> {
 	readonly entries: TEntry[];
 	readonly total: number | undefined;
 	readonly page: number;
 	readonly pageSize: number;
-	readonly criteria: TCriteria;
-	readonly requested: PagedQuery<TCriteria>;
 	readonly hasLoaded: boolean;
 	readonly isLoading: boolean;
 	readonly isLoadingNewResults: boolean;
@@ -36,8 +33,16 @@ export interface PagedPdcApi<TEntry, TCriteria = null> {
 	readonly pageLoadFailed: boolean;
 	requestPage: (requested: number | undefined) => void;
 	requestPageSize: (requested: number | undefined) => void;
-	requestCriteria: (requested: TCriteria) => void;
 	retry: () => Promise<void>;
+}
+
+export interface PagedPdcApi<
+	TEntry,
+	TCriteria = null,
+> extends PagedResults<TEntry> {
+	readonly criteria: TCriteria;
+	readonly requested: PagedQuery<TCriteria>;
+	requestCriteria: (requested: TCriteria) => void;
 }
 
 const toComparableParams = (params: Record<string, string>): string =>
@@ -64,18 +69,17 @@ export function usePagedPdcApiWithCriteria<TEntry, TCriteria>(
 	});
 
 	const { data, isLoading, error, fetchData } = useReactivePdcApi<
-		PagedBundle<TEntry>
+		EntityBundle<TEntry>
 	>(
 		path,
 		() =>
 			new URLSearchParams({
 				...toParams(criteriaState.requested),
-				_page: requestedPage.value.toString(),
-				_count: requestedPageSize.value.toString(),
+				...toPageParams(requestedPage.value, requestedPageSize.value),
 			}),
 	);
 
-	const loadedBundle = shallowRef<PagedBundle<TEntry> | null>(null);
+	const loadedBundle = shallowRef<EntityBundle<TEntry> | null>(null);
 	const loadedPage = ref(initialPage);
 	const loadedPageSize = ref(defaultPageSize);
 	const pageLoadFailed = ref(false);

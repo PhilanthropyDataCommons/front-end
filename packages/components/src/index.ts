@@ -34,7 +34,7 @@ export {
 	EditIconLink,
 	createColumnHelper,
 } from './components/Table';
-export type { SortingState, PagedTableSource } from './components/Table';
+export type { SortingState } from './components/Table';
 
 export {
 	DataSubmitButton,
