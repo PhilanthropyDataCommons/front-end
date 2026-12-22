@@ -30,6 +30,7 @@ export {
 
 export {
 	DataTable,
+	PagedDataTable,
 	EditIconLink,
 	createColumnHelper,
 } from './components/Table';

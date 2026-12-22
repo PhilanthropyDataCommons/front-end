@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router';
 import { ref, onMounted } from 'vue';
-import { useBaseFields, usePutBaseFieldsCallback } from '../pdc-api';
+import { useAllBaseFields, usePutBaseFieldsCallback } from '../pdc-api';
 import type { BaseField } from '@pdc/sdk';
 import { getLogger } from '@pdc/utilities';
 import BaseFieldForm from '../components/BaseFieldForm.vue';
@@ -13,7 +13,7 @@ const {
 	params: { shortCode: baseFieldShortCode },
 } = useRoute();
 const baseField = ref<BaseField | undefined>(undefined);
-const { data: baseFields, fetchData: fetchBaseFields } = useBaseFields();
+const { data: baseFields, fetchData: fetchBaseFields } = useAllBaseFields();
 
 onMounted(async () => {
 	try {

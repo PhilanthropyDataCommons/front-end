@@ -1,20 +1,20 @@
-import { usePdcApi, usePdcCallbackApi } from '@pdc/utilities';
+import {
+	type usePdcApi,
+	usePdcCallbackApi,
+	useAllPdcEntries,
+	usePagedPdcApi,
+	type PagedPdcApi,
+} from '@pdc/utilities';
 import type { BaseField, BaseFieldBundle, WritableBaseField } from '@pdc/sdk';
 
-const DEFAULT_ENTITY_PAGE = 1;
-const DEFAULT_ENTITY_COUNT = 1000;
+export function usePagedBaseFields(): PagedPdcApi<BaseField> {
+	return usePagedPdcApi<BaseField>('/baseFields');
+}
 
-export function useBaseFields(
-	page: number = DEFAULT_ENTITY_PAGE,
-	count: number = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BaseFieldBundle>> {
-	return usePdcApi<BaseFieldBundle>(
-		'/baseFields',
-		new URLSearchParams({
-			_page: page.toString(),
-			_count: count.toString(),
-		}),
-	);
+export function useAllBaseFields(): ReturnType<
+	typeof usePdcApi<BaseFieldBundle>
+> {
+	return useAllPdcEntries<BaseField>('/baseFields');
 }
 
 export const usePutBaseFieldsCallback = (shortCode: string) => {

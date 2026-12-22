@@ -4,6 +4,7 @@ import {
 	PermissionGrantVerb,
 } from '@pdc/sdk';
 import type { PermissionGrant } from '@pdc/sdk';
+import type { SortingState } from '@pdc/components';
 
 export type PermissionGrantRow = Omit<
 	PermissionGrant,
@@ -423,17 +424,6 @@ export const isValidPermissionGrantFilterValue = (
 	return UUID_PATTERN.test(value);
 };
 
-export const isSamePermissionGrantFilters = (
-	first: readonly PermissionGrantFilter[],
-	second: readonly PermissionGrantFilter[],
-): boolean =>
-	first.length === second.length &&
-	first.every((filter) =>
-		second.some(
-			(other) => other.param === filter.param && other.value === filter.value,
-		),
-	);
-
 export const withoutPermissionGrantFilter = (
 	filters: readonly PermissionGrantFilter[],
 	param: string,
@@ -474,10 +464,31 @@ export const PERMISSION_GRANT_SORT_FIELDS: ReadonlySet<string> = new Set([
 const DESCENDING_SORT_PREFIX = '-';
 
 export const toPermissionGrantSortParam = (
-	sorting: ReadonlyArray<{ id: string; desc: boolean }>,
+	sorting: Readonly<SortingState>,
 ): string | undefined => {
 	const [sort] = sorting;
 	if (sort === undefined || !PERMISSION_GRANT_SORT_FIELDS.has(sort.id))
 		return undefined;
 	return sort.desc ? `${DESCENDING_SORT_PREFIX}${sort.id}` : sort.id;
+};
+
+export interface PermissionGrantCriteria {
+	sorting: SortingState;
+	filters: PermissionGrantFilter[];
+}
+
+export const NO_PERMISSION_GRANT_CRITERIA: PermissionGrantCriteria = {
+	sorting: [],
+	filters: [],
+};
+
+export const toPermissionGrantCriteriaParams = ({
+	sorting,
+	filters,
+}: PermissionGrantCriteria): Record<string, string> => {
+	const sort = toPermissionGrantSortParam(sorting);
+	return {
+		...toPermissionGrantFilterParams(filters),
+		...(sort === undefined ? {} : { _sort: sort }),
+	};
 };

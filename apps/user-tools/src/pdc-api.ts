@@ -1,13 +1,13 @@
-import { usePdcApi, usePdcCallbackApi, throwIfNotOk } from '@pdc/utilities';
-import { useKeycloak } from '@dsb-norge/vue-keycloak-js';
 import {
-	onMounted,
-	ref,
-	toValue,
-	watch,
-	type MaybeRefOrGetter,
-	type Ref,
-} from 'vue';
+	usePdcApi,
+	usePdcCallbackApi,
+	useAllPdcEntries,
+	usePagedPdcApi,
+	usePagedPdcApiWithCriteria,
+	throwIfNotOk,
+	type PagedPdcApi,
+} from '@pdc/utilities';
+import { useKeycloak } from '@dsb-norge/vue-keycloak-js';
 import type {
 	ApplicationForm,
 	BaseField,
@@ -29,128 +29,42 @@ import type {
 	OpportunityBundle,
 	Opportunity,
 	PermissionGrant,
-	PermissionGrantBundle,
 	ChangemakerBundle,
 	DataProviderBundle,
 	ProposalBundle,
 } from '@pdc/sdk';
-import type { WritablePermissionGrantPayload } from './permissionsHelpers';
+import {
+	NO_PERMISSION_GRANT_CRITERIA,
+	toPermissionGrantCriteriaParams,
+	type PermissionGrantCriteria,
+	type PermissionGrantRow,
+	type WritablePermissionGrantPayload,
+} from './permissionsHelpers';
 
 export type FileUploadResponse = ModelFile & {
 	presignedPost: PresignedPost;
 };
 
-const DEFAULT_ENTITY_PAGE = 1;
-const MAX_PAGE_SIZE = 1000;
-const DEFAULT_ENTITY_COUNT = MAX_PAGE_SIZE;
-
-interface EntityBundle<TEntry> {
-	entries: TEntry[];
-	total: number;
+export function useBulkUploads(): ReturnType<
+	typeof usePdcApi<BulkUploadTaskBundle>
+> {
+	return useAllPdcEntries<BulkUploadTask>('/tasks/bulkUploads');
 }
 
-const FIRST_PAGE_COUNT = 1;
-
-const pageNumbersAfterFirst = (total: number): number[] =>
-	Array.from(
-		{ length: Math.ceil(total / MAX_PAGE_SIZE) },
-		(_, index) => DEFAULT_ENTITY_PAGE + index,
-	).slice(FIRST_PAGE_COUNT);
-
-function useAllPdcEntries<TEntry>(
-	path: string,
-): ReturnType<typeof usePdcApi<EntityBundle<TEntry>>> {
-	const data: Ref<EntityBundle<TEntry> | null> = ref(null);
-	const isLoading = ref(true);
-	const error: Ref<unknown> = ref(null);
-
-	const fetchPage = async (page: number): Promise<EntityBundle<TEntry>> => {
-		const params = new URLSearchParams({
-			_page: page.toString(),
-			_count: MAX_PAGE_SIZE.toString(),
-		});
-		return await usePdcCallbackApi<EntityBundle<TEntry>>(
-			`${path}?${params.toString()}`,
-		)({ method: 'GET' });
-	};
-
-	const fetchData = async (): Promise<void> => {
-		data.value = null;
-		error.value = null;
-		isLoading.value = true;
-		try {
-			const firstPage = await fetchPage(DEFAULT_ENTITY_PAGE);
-			const laterPages = await Promise.all(
-				pageNumbersAfterFirst(firstPage.total).map(fetchPage),
-			);
-			data.value = {
-				entries: [firstPage, ...laterPages].flatMap(({ entries }) => entries),
-				total: firstPage.total,
-			};
-		} catch (err) {
-			error.value = err;
-		} finally {
-			isLoading.value = false;
-		}
-	};
-
-	onMounted(fetchData);
-
-	return { data, fetchData, isLoading, error };
+export function usePagedBulkUploads(): PagedPdcApi<BulkUploadTask> {
+	return usePagedPdcApi<BulkUploadTask>('/tasks/bulkUploads');
 }
 
-function useReactivePdcApi<T>(
-	path: string,
-	buildParams: () => URLSearchParams,
-): ReturnType<typeof usePdcApi<T>> {
-	const params = buildParams();
-	const api = usePdcApi<T>(path, params, {
-		ignoreSupersededResponses: true,
-	});
-	watch(
-		() => buildParams().toString(),
-		async () => {
-			Array.from(params.keys()).forEach((key) => {
-				params.delete(key);
-			});
-			buildParams().forEach((value, key) => {
-				params.set(key, value);
-			});
-			await api.fetchData();
-		},
-	);
-	return api;
-}
-
-export function useBulkUploads(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-): ReturnType<typeof usePdcApi<BulkUploadTaskBundle>> {
-	return useReactivePdcApi<BulkUploadTaskBundle>(
-		'/tasks/bulkUploads',
-		() =>
-			new URLSearchParams({
-				_page: toValue(page).toString(),
-				_count: toValue(count).toString(),
-			}),
-	);
-}
-
-export function usePermissionGrants(
-	page: MaybeRefOrGetter<number> = DEFAULT_ENTITY_PAGE,
-	count: MaybeRefOrGetter<number> = DEFAULT_ENTITY_COUNT,
-	sort?: MaybeRefOrGetter<string | undefined>,
-	filters: MaybeRefOrGetter<Record<string, string>> = {},
-): ReturnType<typeof usePdcApi<PermissionGrantBundle>> {
-	return useReactivePdcApi<PermissionGrantBundle>('/permissionGrants', () => {
-		const built = new URLSearchParams({
-			...toValue(filters),
-			_page: toValue(page).toString(),
-			_count: toValue(count).toString(),
-		});
-		const sortValue = toValue(sort);
-		if (sortValue !== undefined) built.set('_sort', sortValue);
-		return built;
+export function usePagedPermissionGrants(): PagedPdcApi<
+	PermissionGrantRow,
+	PermissionGrantCriteria
+> {
+	return usePagedPdcApiWithCriteria<
+		PermissionGrantRow,
+		PermissionGrantCriteria
+	>('/permissionGrants', {
+		criteria: NO_PERMISSION_GRANT_CRITERIA,
+		toParams: toPermissionGrantCriteriaParams,
 	});
 }
 
